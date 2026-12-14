@@ -4,7 +4,7 @@ ClarityLoom is a browser-local reading studio for Ryze Hacks 2026. It opens on t
 
 ## Live demo
 
-Deployment is pending. The planned GitHub Pages address is `https://yamatro.github.io/clarityloom/`.
+**https://yamatro.github.io/clarityloom/** — runs entirely in your browser, no sign-up.
 
 ## Run locally
 
