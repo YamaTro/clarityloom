@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+codex_*.log
+codex_*_prompt.txt
+.DS_Store
+.env
+.env.*
