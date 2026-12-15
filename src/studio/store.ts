@@ -27,6 +27,7 @@ export interface SavedWord {
 
 export interface ClarityLoomStoreV1 {
   schemaVersion: 1
+  unfoldHintDismissed: boolean
   activePassageId: string
   activeProfileId: ProfileId
   accessibility: AccessibilitySettings
@@ -71,6 +72,7 @@ const BUILT_IN_PASSAGES = SAMPLE_PASSAGES.map(sample => makePassage(sample, '202
 export function defaultStore(): ClarityLoomStoreV1 {
   return {
     schemaVersion: 1,
+    unfoldHintDismissed: false,
     activePassageId: BUILT_IN_PASSAGES[0].id,
     activeProfileId: 'standard',
     accessibility: { ...DEFAULT_ACCESSIBILITY },
@@ -151,6 +153,7 @@ function restoreStore(saved: Partial<ClarityLoomStoreV1>): ClarityLoomStoreV1 {
   }
   return {
     ...defaults,
+    unfoldHintDismissed: saved.unfoldHintDismissed === true,
     activePassageId: passages.find(passage => passage.id === saved.activePassageId)?.id ?? defaults.activePassageId,
     activeProfileId: restoreProfileId(saved.activeProfileId),
     accessibility: restoreAccessibility(saved.accessibility),

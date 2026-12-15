@@ -75,10 +75,15 @@ function submitPassage(text: string) {
   act(() => { element('.paste-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
 }
 
-function stubSpeech(voices: Partial<SpeechSynthesisVoice>[]) {
+function speechVoice(name: string, localService: boolean, isDefault = false, lang = 'en-US'): SpeechSynthesisVoice {
+  return { name, voiceURI: name, lang, localService, default: isDefault }
+}
+
+function stubSpeech(voices: SpeechSynthesisVoice[]) {
   class Utterance {
     onstart?: () => void
     onend?: () => void
+    voice?: SpeechSynthesisVoice
     constructor(readonly text: string) {}
   }
   const engine = Object.assign(new EventTarget(), {
@@ -95,6 +100,45 @@ function stubSpeech(voices: Partial<SpeechSynthesisVoice>[]) {
 }
 
 describe('keyboard walkthrough and live feedback', () => {
+  it('shows the unfold hint on first visit and remembers dismissal after reload', () => {
+    mount()
+    expect(element('.reader-hint').textContent).toContain('Click a sentence’s Unfold button')
+    tabTo('.reader-hint button')
+    press('Enter')
+    expect(document.querySelector('.reader-hint')).toBeNull()
+    expect(document.activeElement).toBe(element('.sentence-toggle'))
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).unfoldHintDismissed).toBe(true)
+
+    act(() => root.unmount())
+    root = createRoot(element('#root'))
+    mount()
+    expect(document.querySelector('.reader-hint')).toBeNull()
+  })
+
+  it('downloads a local Markdown Study Pack from Studio', () => {
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:study-pack')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = createObjectURL
+      static revokeObjectURL = revokeObjectURL
+    })
+    let downloadedFilename: string | undefined
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloadedFilename = this.download
+    })
+    vi.useFakeTimers()
+    try {
+      mount()
+      act(() => element('.study-pack').click())
+      expect(createObjectURL.mock.calls[0]?.[0].type).toBe('text/markdown;charset=utf-8')
+      expect(downloadedFilename).toBe('clarityloom-study-pack.md')
+      vi.runAllTimers()
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:study-pack')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('tabs through the header in order and activates the skip link', () => {
     mount()
     for (const selector of ['.skip-link', '.wordmark', '.site-nav button:nth-child(1)', '.site-nav button:nth-child(2)',
@@ -312,18 +356,95 @@ describe('input and fallback behavior in the mounted app', () => {
   })
 
   it.each([
-    { label: 'no voices', voices: [] },
-    { label: 'remote voices only', voices: [{ lang: 'en-US', localService: false }] },
-  ])('requires an on-device English voice with $label', ({ voices }) => {
+    { label: 'an empty voice list', voices: [] },
+    { label: 'only non-English voices', voices: [speechVoice('French voice', true, true, 'fr-FR')] },
+  ])('disables read-aloud when the browser has $label', ({ voices }) => {
     const engine = stubSpeech(voices)
     mount()
-    act(() => element('.speech-actions button').click())
-    expect(element('.speech-status').textContent).toBe('Read aloud requires an on-device English voice.')
+    const play = element('.speech-actions button')
+    expect(play.getAttribute('aria-disabled')).toBe('true')
+    act(() => play.click())
+    expect(element('#speech-status').textContent).toBe('No English voice is available for read aloud in this browser.')
+    expect(element('#speech-privacy').textContent).toBe('')
     expect(engine.speak).not.toHaveBeenCalled()
   })
 
+  it('automatically speaks with the browser default from an on-device-only list', () => {
+    const first = speechVoice('First voice', true)
+    const preferred = speechVoice('Default voice', true, true, 'en-GB')
+    const engine = stubSpeech([first, preferred])
+    mount()
+    const play = element('.speech-actions button')
+    expect(play.getAttribute('aria-disabled')).toBe('false')
+    expect(element('#speech-privacy').textContent).toBe('')
+    act(() => play.click())
+    expect(engine.speak.mock.calls[0]?.[0].voice).toBe(preferred)
+  })
+
+  it('uses the default online English voice when the browser offers only online English voices', () => {
+    const first = speechVoice('First voice', false)
+    const preferred = speechVoice('Default voice', false, true, 'en-GB')
+    const engine = stubSpeech([first, preferred, speechVoice('German voice', true, true, 'de-DE')])
+    mount()
+    const play = element('.speech-actions button')
+    expect(play.getAttribute('aria-disabled')).toBe('false')
+    expect(play.getAttribute('aria-describedby')).toContain('speech-privacy')
+    expect(element('#speech-privacy').textContent).toContain('your browser may send the text it reads to the voice provider')
+    expect(Array.from(document.querySelectorAll('.voice-select option')).slice(1).map(option => option.textContent)).toEqual([
+      'Default voice (en-GB) (online)', 'First voice (en-US) (online)',
+    ])
+    act(() => play.click())
+    expect(engine.speak.mock.calls[0]?.[0].voice).toBe(preferred)
+  })
+
+  it('lists on-device voices first and honors an explicit online choice in a mixed list', () => {
+    const online = speechVoice('Online default', false, true)
+    const local = speechVoice('On-device voice', true)
+    const engine = stubSpeech([online, local])
+    mount()
+    const picker = element<HTMLSelectElement>('.voice-select select')
+    expect(Array.from(picker.options).map(option => option.textContent)).toEqual([
+      'Automatic (prefers on-device)', 'On-device voice (en-US)', 'Online default (en-US) (online)',
+    ])
+    act(() => element('.speech-actions button').click())
+    expect(engine.speak.mock.calls[0]?.[0].voice).toBe(local)
+    expect(element('#speech-privacy').textContent).toBe('')
+
+    act(() => {
+      picker.value = online.voiceURI
+      picker.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(engine.cancel).toHaveBeenCalledOnce()
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).accessibility.ttsVoiceURI).toBe(online.voiceURI)
+    expect(element('#speech-privacy').textContent).toContain('voice provider')
+    act(() => element('.speech-actions button').click())
+    expect(engine.speak.mock.calls[1]?.[0].voice).toBe(online)
+  })
+
+  it('refreshes delayed voices and keeps the online notice while an online utterance is active', () => {
+    const engine = stubSpeech([])
+    mount()
+    const play = element('.speech-actions button')
+    expect(play.getAttribute('aria-disabled')).toBe('true')
+    const online = speechVoice('Online voice', false)
+    const local = speechVoice('On-device voice', true)
+    engine.getVoices.mockReturnValue([online])
+    act(() => { engine.dispatchEvent(new Event('voiceschanged')) })
+    expect(play.getAttribute('aria-disabled')).toBe('false')
+    act(() => play.click())
+    expect(engine.speak.mock.calls[0]?.[0].voice).toBe(online)
+
+    engine.getVoices.mockReturnValue([online, local])
+    act(() => { engine.dispatchEvent(new Event('voiceschanged')) })
+    expect(element('#speech-privacy').textContent).toContain('voice provider')
+    act(() => element('.speech-actions button:nth-child(2)').click())
+    expect(element('#speech-privacy').textContent).toBe('')
+    act(() => play.click())
+    expect(engine.speak.mock.calls[1]?.[0].voice).toBe(local)
+  })
+
   it('uses Space on the Focus Tunnel canvas to play, pause and resume, and announces when playback stops', () => {
-    const engine = stubSpeech([{ lang: 'en-US', localService: true, default: true, voiceURI: 'test' }])
+    const engine = stubSpeech([speechVoice('Test voice', true, true)])
     mount()
     tabTo('.mode-switcher button:last-child')
     press('Enter')

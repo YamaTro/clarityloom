@@ -14,6 +14,7 @@ interface Playback {
 
 interface SpeechRun {
   engine: SpeechSynthesis
+  voice: SpeechSynthesisVoice
   utterance?: SpeechSynthesisUtterance
   pausedAt?: number
   timer?: ReturnType<typeof setTimeout>
@@ -30,7 +31,10 @@ function speechEngine() {
 }
 
 function availableVoices(engine: SpeechSynthesis) {
-  return engine.getVoices().filter(voice => voice.localService && /^en(?:[-_]|$)/iu.test(voice.lang))
+  return engine.getVoices()
+    .filter(voice => /^en(?:[-_]|$)/iu.test(voice.lang))
+    .sort((first, second) => Number(second.localService) - Number(first.localService) ||
+      Number(second.default) - Number(first.default))
 }
 
 export function useSpeech(sentences: readonly string[], settings: SpeechSettings) {
@@ -39,6 +43,8 @@ export function useSpeech(sentences: readonly string[], settings: SpeechSettings
   const [playback, setPlayback] = useState<Playback>(IDLE)
   const [error, setError] = useState('')
   const active = useRef<SpeechRun>(null)
+  const preferredVoice = voices.find(voice => voice.voiceURI === settings.ttsVoiceURI)
+  const selectedVoice = preferredVoice ?? voices[0]
 
   const cancelActive = useCallback(() => {
     const run = active.current
@@ -85,16 +91,11 @@ export function useSpeech(sentences: readonly string[], settings: SpeechSettings
       return
     }
 
-    if (!engine) return
-    const currentVoices = availableVoices(engine)
-    const voice = currentVoices.find(item => item.voiceURI === settings.ttsVoiceURI) ??
-      currentVoices.find(item => item.default) ?? currentVoices[0]
-    if (!voice) {
-      setError('No on-device English voice is available in this browser.')
-      return
-    }
+    // Use the same voice shown in the controls so playback honors the privacy notice.
+    const voice = selectedVoice
+    if (!engine || !voice) return
 
-    const session: SpeechRun = { engine }
+    const session: SpeechRun = { engine, voice }
     const endIndex = singleSentence ? startIndex + 1 : sentences.length
     active.current = session
     setError('')
@@ -108,7 +109,7 @@ export function useSpeech(sentences: readonly string[], settings: SpeechSettings
 
     function fail() {
       finish()
-      setError('Read aloud could not start or continue. Try another on-device voice.')
+      setError('Read aloud could not start or continue. Try another English voice in Voice settings.')
     }
 
     function speakNext(fromIndex: number) {
@@ -196,5 +197,6 @@ export function useSpeech(sentences: readonly string[], settings: SpeechSettings
     speakNext(startIndex)
   }
 
-  return { voices, supported: Boolean(engine), playback, error, toggle, stop }
+  const usesOnlineVoice = selectedVoice?.localService === false || active.current?.voice.localService === false
+  return { voices, preferredVoice, selectedVoice, usesOnlineVoice, supported: Boolean(engine), playback, error, toggle, stop }
 }

@@ -296,7 +296,8 @@ button[aria-disabled="true"] { cursor: default; }
 .load-legend { display: flex; flex-wrap: wrap; gap: .4rem .75rem; align-items: center; }
 .load-legend span { display: inline-flex; gap: .3rem; align-items: center; color: var(--quiet); font-size: .74rem; }
 .load-legend span::before { content: ''; width: .48rem; height: .48rem; border-radius: 50%; background: var(--heat-line); }
-.reader-instructions { margin-block: .7rem 1rem; color: var(--quiet); font-size: .85rem; }
+.reader-hint { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; margin-block: .35rem .75rem; color: var(--quiet); font-size: .85rem; }
+.study-pack { margin-block-start: .85rem; }
 
 [data-load="low"] { --heat-line: #47745f; --heat-ink: #214f3e; --heat-bg: #e8f3ed; }
 [data-load="moderate"] { --heat-line: #9a6628; --heat-ink: #5b3719; --heat-bg: #fbefe0; }

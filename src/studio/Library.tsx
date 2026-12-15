@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { splitSentences } from '../nlp'
+import { downloadFile } from './download'
 import { defaultStore, exportStore, importStore, type ClarityLoomStoreV1 } from './store'
 
 export function Library({ store, onOpen, onReplace }: {
@@ -21,15 +22,7 @@ export function Library({ store, onOpen, onReplace }: {
   useEffect(() => () => { readVersion.current += 1 }, [])
 
   function downloadBackup() {
-    const blob = new Blob([exportStore(store)], { type: 'application/json' })
-    const href = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = href
-    link.download = 'clarityloom-backup.json'
-    document.body.append(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(href), 1000)
+    downloadFile('clarityloom-backup.json', exportStore(store), 'application/json')
   }
 
   async function restoreBackup(event: ChangeEvent<HTMLInputElement>) {
@@ -63,7 +56,7 @@ export function Library({ store, onOpen, onReplace }: {
     <section className="study-view" aria-labelledby="library-heading">
       <div className="studio-heading library-heading">
         <h1 id="library-heading" tabIndex={-1}>Library &amp; Progress</h1>
-        <span className="privacy-badge">100% Local in Your Browser</span>
+        <span className="privacy-badge">Analysis and Progress Stay Local</span>
       </div>
       <dl className="progress-stats">
         <div><dt>Passages completed</dt><dd>{store.stats.passagesCompleted}</dd></div>
@@ -80,7 +73,7 @@ export function Library({ store, onOpen, onReplace }: {
                 <h3>{passage.title}</h3>
                 <p>Load {passage.avgCognitiveLoad}/100 · {passage.checkBestScore === null
                   ? 'No checks completed'
-                  : `Check mastery ${passage.checkBestScore}%`} · {passage.checkAttempts} {passage.checkAttempts === 1 ? 'attempt' : 'attempts'}</p>
+                  : `Best check score ${passage.checkBestScore}%`} · {passage.checkAttempts} {passage.checkAttempts === 1 ? 'attempt' : 'attempts'}</p>
               </div>
               <button type="button" className="button" aria-label={`Open ${passage.title} in Studio`} onClick={() => onOpen(passage.id)}>Open in Studio</button>
             </li>

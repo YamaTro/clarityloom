@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { presetSettings, type AccessibilitySettings, type PresetId, type ProfileId } from './accessibility'
+import { downloadFile } from './download'
 import { passageInputError, readPassageFile } from './passageInput'
 import { SensoryControls, SpeechControls } from './ReaderControls'
 import { Sentence, type WordSelection } from './Sentence'
 import { analyzePassage, HARDEST_LOAD, loadLevel } from './reading'
 import { createCustomPassage, saveWord, type ClarityLoomStoreV1, type Passage, type SavedWord } from './store'
+import { createStudyPack } from './studyPack'
 import { useSpeech } from './useSpeech'
 
 type UpdateStore = (update: (previous: ClarityLoomStoreV1) => ClarityLoomStoreV1) => void
@@ -125,13 +127,14 @@ function PassagePicker({ passages, activeId, onPick, onAdd }: {
   )
 }
 
-function PassageReader({ passage, analysis, wordBank, settings, profile, sourceIndex, updateStore }: {
+function PassageReader({ passage, analysis, wordBank, settings, profile, sourceIndex, unfoldHintDismissed, updateStore }: {
   passage: Passage
   analysis: ReturnType<typeof analyzePassage>
   wordBank: SavedWord[]
   settings: AccessibilitySettings
   profile: ProfileId
   sourceIndex?: number
+  unfoldHintDismissed: boolean
   updateStore: UpdateStore
 }) {
   const { sentences, averageLoad, hardestCount, readSeconds } = analysis
@@ -220,7 +223,7 @@ function PassageReader({ passage, analysis, wordBank, settings, profile, sourceI
   }
 
   function toggleSpeech() {
-    if (speech.playback.phase !== 'idle' || (speech.supported && canRead && speech.voices.length > 0)) {
+    if (speech.playback.phase !== 'idle' || (speech.supported && canRead && speech.selectedVoice)) {
       speech.toggle(focusIndex, focusTunnel)
     }
   }
@@ -296,7 +299,15 @@ function PassageReader({ passage, analysis, wordBank, settings, profile, sourceI
         </div>
       </div>
       <SpeechControls speech={speech} settings={settings} onToggle={toggleSpeech} onChange={updateSettings} canRead={canRead} />
-      <p className="reader-instructions">Unfold a sentence to see its clauses, or select a word to inspect it.</p>
+      {!unfoldHintDismissed && (
+        <div className="reader-hint">
+          <p>Click a sentence’s Unfold button to see how its clauses fit together.</p>
+          <button type="button" className="button" aria-label="Dismiss the unfold hint" onClick={() => {
+            sentenceList.current?.querySelector<HTMLButtonElement>('.sentence-toggle')?.focus()
+            updateStore(previous => ({ ...previous, unfoldHintDismissed: true }))
+          }}>Dismiss</button>
+        </div>
+      )}
       {focusTunnel && sentences.length > 0 && (
         <div className="focus-controls" role="group" aria-label="Focus Tunnel navigation">
           <button type="button" className="button" aria-disabled={focusIndex === 0} onClick={() => moveFocus(-1)}>← Previous</button>
@@ -330,6 +341,9 @@ function PassageReader({ passage, analysis, wordBank, settings, profile, sourceI
           )
         })}
       </ol>
+      <button type="button" className="button study-pack" onClick={() => {
+        downloadFile('clarityloom-study-pack.md', createStudyPack(passage, wordBank), 'text/markdown;charset=utf-8')
+      }}>Export Study Pack</button>
     </section>
   )
 }
@@ -366,7 +380,8 @@ export function Studio({ store, sourceIndex, updateStore }: {
           }
         }} className="reader-column">
           <PassageReader key={passage.id} passage={passage} analysis={analysis} wordBank={store.wordBank}
-            settings={store.accessibility} profile={store.activeProfileId} sourceIndex={sourceIndex} updateStore={updateStore} />
+            settings={store.accessibility} profile={store.activeProfileId} sourceIndex={sourceIndex}
+            unfoldHintDismissed={store.unfoldHintDismissed} updateStore={updateStore} />
         </div>
       </div>
     </>

@@ -113,7 +113,7 @@ export function App() {
         )}
         {view === 'Library & Progress' && <Library store={store} onOpen={openPassage} onReplace={replaceStore} />}
       </main>
-      <footer className="site-footer">Passages and progress stay in this browser.</footer>
+      <footer className="site-footer">Reading analysis and progress stay in this browser.</footer>
       <dialog ref={shortcuts} className="shortcuts-dialog" aria-labelledby="shortcuts-title" onClose={() => {
         const previous = shortcutReturnFocus.current
         if (previous?.isConnected && previous !== document.body) previous.focus()

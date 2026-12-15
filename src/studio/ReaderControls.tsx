@@ -73,26 +73,28 @@ export function SpeechControls({ speech, settings, onToggle, onChange, canRead }
   onChange: UpdateSettings
   canRead: boolean
 }) {
-  const { playback, supported, voices, error, stop } = speech
+  const { playback, supported, voices, preferredVoice, selectedVoice, usesOnlineVoice, error, stop } = speech
   const isActive = playback.phase !== 'idle'
   const playLabel = playback.phase === 'paused' ? 'Resume' : isActive ? 'Pause' : 'Play'
-  const selectedVoice = voices.some(voice => voice.voiceURI === settings.ttsVoiceURI) ? settings.ttsVoiceURI : ''
 
   return (
     <div className="speech-controls" role="group" aria-label="Read aloud">
       <div className="speech-actions">
         <button type="button" className="button button-primary" aria-label={`${playLabel} read aloud`}
-          aria-describedby="speech-status"
-          aria-disabled={!supported || (!isActive && (!canRead || voices.length === 0))} onClick={onToggle}>{playLabel}</button>
+          aria-describedby={usesOnlineVoice ? 'speech-status speech-privacy' : 'speech-status'}
+          aria-disabled={!supported || (!isActive && (!canRead || !selectedVoice))} onClick={onToggle}>{playLabel}</button>
         <button type="button" className="button" aria-disabled={!isActive} onClick={() => { if (isActive) stop() }}>Stop</button>
         <details className="reader-settings">
           <summary>Voice settings</summary>
           <div className="setting-grid">
             {voices.length > 0 && (
-              <label className="select-control voice-select">On-device voice
-                <select value={selectedVoice ?? ''} onChange={event => onChange({ ttsVoiceURI: event.currentTarget.value || null })}>
-                  <option value="">Automatic</option>
-                  {voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} ({voice.lang})</option>)}
+              <label className="select-control voice-select">English voice
+                <select value={preferredVoice?.voiceURI ?? ''} aria-describedby={usesOnlineVoice ? 'speech-privacy' : undefined}
+                  onChange={event => onChange({ ttsVoiceURI: event.currentTarget.value || null })}>
+                  <option value="">Automatic (prefers on-device)</option>
+                  {voices.map(voice => <option key={voice.voiceURI} value={voice.voiceURI}>
+                    {voice.name} ({voice.lang}){voice.localService ? '' : ' (online)'}
+                  </option>)}
                 </select>
               </label>
             )}
@@ -103,9 +105,12 @@ export function SpeechControls({ speech, settings, onToggle, onChange, canRead }
       </div>
       <p id="speech-status" className="speech-status" role="status" aria-atomic="true">
         {error || (!supported ? 'Read aloud is unavailable in this browser.' :
-          voices.length === 0 && !isActive ? 'Read aloud requires an on-device English voice.' :
+          !selectedVoice && !isActive ? 'No English voice is available for read aloud in this browser.' :
             isActive ? (playback.phase === 'paused' ? 'Read aloud paused.' : `Reading sentence ${(playback.sentenceIndex ?? 0) + 1}.`) :
               playback.notice || (!canRead ? 'No words or numbers to read aloud here.' : ''))}
+      </p>
+      <p id="speech-privacy" className="speech-status" role="status">
+        {usesOnlineVoice ? 'With an online voice, your browser may send the text it reads to the voice provider.' : ''}
       </p>
     </div>
   )
